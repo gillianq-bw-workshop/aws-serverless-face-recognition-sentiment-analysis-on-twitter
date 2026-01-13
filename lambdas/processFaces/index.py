@@ -27,6 +27,7 @@ logger.setLevel(logging.INFO)
 
 s3 = boto3.client('s3')
 comprehend = boto3.client('comprehend')
+bedrock_runtime = boto3.client('bedrock-runtime')
 firehose = boto3.client('firehose')
 
 male_names = ["Michael","Patrick","Stefan","Daniel","Thomas","Christoph","Dominik","Lukas","Philip","Florian","Manuel","Andreas","Alexander","Markus","Martin","Matthias","Christian","Mario","Bernhard","Johannes","Maximilian","Benjamin","Raphael","Peter","Christopher","René","Simon","Marco","Fabian","Julian","Marcel","Georg","Jakob","Tobias","Clemens","Robert","Oliver","Paul","Jürgen","Wolfgang","Felix","Josef","Hannes","Roman","Gerald","Sascha","Franz","Klaus","Pascal","Roland","Richard","Gregor","Harald","Gerhard","Armin","Gabriel","Marc","Alex","Alexis","Antonio","Austin","Beau","Beckett","Bentley","Brayden","Bryce","Caden","Caleb","Camden","Cameron","Carter","Casey","Cash","Charles","Charlie","Chase","Clark","Cohen","Connor","Cooper","David","Dawson","Declan","Dominic","Drake","Drew","Dylan","Edward","Eli","Elijah","Elliot","Emerson","Emmett","Ethan","Evan","Ezra","Felix","Gage","Gavin","Gus","Harrison","Hayden","Henry","Hudson","Hunter","Isaac","Jace","Jack","Jackson","Jacob","James","Jase","Jayden","John","Jonah","Joseph","Kai","Kaiden","Kingston","Levi","Liam","Logan","Lucas","Luke","Marcus","Mason","Matthew","Morgan","Nate","Nathan","Noah","Nolan","Oliver","Owen","Parker","Raphaël","Riley","Ryan","Samuel","Sebastian","Seth","Simon","Tanner","Taylor","Theo","Tristan","Turner","Ty","William","Wyatt"]
@@ -59,16 +60,57 @@ def GetDominantLanguage(tweet_text):
 
 def GetSentiment(tweet_text, language_code):
     try:
-        response = comprehend.detect_sentiment(
-            Text=tweet_text,
-            LanguageCode=language_code
-        )
+        # Use Amazon Bedrock with Claude 3 Haiku for sentiment analysis
+        model_id = "anthropic.claude-3-haiku-20240307-v1:0"
+        
+        # Create a prompt that asks the model to analyze sentiment
+        prompt = f"""Analyze the sentiment of the following text and respond with ONLY one word: POSITIVE, NEGATIVE, NEUTRAL, or MIXED.
 
-        return response["Sentiment"]
+Text: {tweet_text}
+
+Sentiment:"""
+        
+        # Format the request payload using the model's native structure
+        native_request = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 10,
+            "temperature": 0.0,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": prompt}],
+                }
+            ],
+        }
+        
+        # Convert the native request to JSON
+        request_body = json.dumps(native_request)
+        
+        # Invoke the model with the request
+        response = bedrock_runtime.invoke_model(
+            modelId=model_id,
+            body=request_body
+        )
+        
+        # Decode the response body
+        model_response = json.loads(response["body"].read())
+        
+        # Extract the response text
+        response_text = model_response["content"][0]["text"].strip().upper()
+        
+        # Validate and normalize the sentiment value
+        valid_sentiments = ["POSITIVE", "NEGATIVE", "NEUTRAL", "MIXED"]
+        for sentiment in valid_sentiments:
+            if sentiment in response_text:
+                return sentiment
+        
+        # Default to NEUTRAL if we can't parse a valid sentiment
+        logger.warning(f'Unexpected sentiment response: {response_text}')
+        return "NEUTRAL"
 
     except Exception as e:
         logger.error('Something went wrong: ' + str(e))        
-        return 'Unknow'
+        return 'NEUTRAL'
     
 @metric_scope
 def handler(event, context, metrics):
@@ -88,7 +130,7 @@ def handler(event, context, metrics):
         fdata["first_name"] = 'NULL'
         fdata["last_name"] = 'NULL'
         logger.info('## Sentiment Analysis for ' + event_data["tweet_id"])
-        xray_recorder.begin_subsegment('## Comprehend Calls')
+        xray_recorder.begin_subsegment('## Comprehend and Bedrock Calls')
         language = GetDominantLanguage(event_data["full_text"])        
         sentiment = GetSentiment(event_data["full_text"],language)
         xray_recorder.end_subsegment()
