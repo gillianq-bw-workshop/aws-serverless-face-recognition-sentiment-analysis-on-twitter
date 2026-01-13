@@ -14,6 +14,19 @@ The solution also leverage the [Embedded Metric Format](https://docs.aws.amazon.
 
 Another cool service used is [AWS X-Ray](https://aws.amazon.com/xray/) that allows you to understand how your application and its underlying services are performing to identify and troubleshoot the root cause of performance issues and errors.
 
+## X API v2 Migration
+
+This application has been migrated from Twitter API v1.1 to X API v2 (Twitter API v2):
+
+- **API Version:** Now uses X API v2 endpoints for searching tweets
+- **Library:** Migrated from `python-twitter` to `tweepy>=4.14.0` 
+- **Authentication:** Maintains OAuth 1.0a authentication for backward compatibility (no changes to SSM parameters required)
+- **Search Endpoint:** Now uses `search_recent_tweets` (searches tweets from the last 7 days)
+- **Data Format:** Response data is transformed to maintain compatibility with existing processing pipeline
+- **Pagination:** Updated to use `next_token` instead of `max_id` for pagination
+
+**Note:** If you need to search tweets older than 7 days, you will need Academic Research access and should update the poller to use `search_all_tweets` instead of `search_recent_tweets`.
+
 ## Initial environment setup
 
 ### Prerequisites
@@ -26,27 +39,30 @@ This app is deployed through AWS CloudFormation with an additional Vue.js applic
 - AWS Account and permissition to create the resources.
 - Python 3.8 or Docker installed in your local machine.
 
-### Step 1: Create the Twitter API keys
+### Step 1: Create the X API (Twitter API) keys
 
-1. The solution requires the following Twitter API Keys: Consumer Key (API Key, Consumer Secret (AP I Secret), Access Token, and Access Token Secret. The following steps walk you through registering the app with your Twitter account to create these values.
-   - Create a Twitter account if you do not already have one
-   - Register a new application with your Twitter account:
+**Note:** This application now uses X API v2 (formerly Twitter API v2) with OAuth 1.0a authentication for backward compatibility.
+
+1. The solution requires the following X API Keys: Consumer Key (API Key), Consumer Secret (API Secret), Access Token, and Access Token Secret. The following steps walk you through registering the app with your X (Twitter) account to create these values.
+   - Create an X (Twitter) account if you do not already have one
+   - Register a new application with your X account:
      - Go to https://developer.twitter.com/en/portal/projects-and-apps
-     - Click "Create New App"
+     - Click "Create Project" or "Create App" 
      - Under Name, enter something descriptive (but unique), e.g., aws-serverless-twitter-es
      - Enter a description
      - Under Website, you can enter https://github.com/awslabs/aws-serverless-twitter-event-source
-     - Leave Callback URL blank
-     - Read and agree to the Twitter Developer Agreement
-     - Click "Create your Twitter application"
+     - Complete the required fields as prompted
+     - Read and agree to the Developer Agreement
+     - Click "Create" to create your application
    - (Optional, but recommended) Restrict the application permissions to read only
-     - From the detail page of your Twitter application, click the "Permissions" tab
-     - Under the "Access" section, make sure "Read only" is selected and click the "Update Settings" button
+     - From the detail page of your application, navigate to the "Settings" or "Permissions" section
+     - Under the "Access" or "App permissions" section, make sure "Read" is selected and save the settings
    - Generate an access token:
-     - From the detail page of your Twitter application, click the "Keys and Access Tokens" tab
-     - On this tab, you will already see the Consumer Key (API Key) and Consumer Secret (API Secret) values required by the app.
-     - Scroll down to the Access Token section and click "Create my access token"
+     - From the detail page of your application, go to the "Keys and tokens" tab
+     - On this tab, you will see the API Key (Consumer Key) and API Key Secret (Consumer Secret) values required by the app.
+     - Under "Authentication Tokens", click "Generate" for Access Token and Secret
      - You will now have the Access Token and Access Token Secret values required by the app.
+     - **Important:** Save these credentials securely as they won't be shown again
 
 2.  Store the keys as encrypted SecureString values in SSM Parameter Store. You can setup the required parameters via the AWS Console or using the following AWS CLI commands:
    
@@ -97,29 +113,29 @@ sam deploy --guided --capabilities CAPABILITY_NAMED_IAM
 Configuring SAM deploy
 ======================
 
-	Looking for config file [samconfig.toml] :  Not found
+        Looking for config file [samconfig.toml] :  Not found
 
-	Setting default arguments for 'sam deploy'
-	=========================================
-	Stack Name [sam-app]: twitter-demo
-	AWS Region [us-west-2]:
-	Parameter GlueDatabaseName [twitter-db]:
-	Parameter SearchText [selfie]:
-	Parameter SSMParameterPrefix [twitter-event-source]:
-	Parameter PollingFrequencyInMinutes [10]:
-	Parameter BatchSize [15]:
-	#Shows you resources changes to be deployed and require a 'Y' to initiate deploy
-	Confirm changes before deploy [y/N]: y
-	#SAM needs permission to be able to create roles to connect to the resources in your template
-	Allow SAM CLI IAM role creation [Y/n]: y
-	#Preserves the state of previously provisioned resources when an operation fails
-	Disable rollback [y/N]: n
-	GetStat may not have authorization defined, Is this okay? [y/N]: y
-	GetImage may not have authorization defined, Is this okay? [y/N]: y
-	DelImage may not have authorization defined, Is this okay? [y/N]: y
-	Save arguments to configuration file [Y/n]: y
-	SAM configuration file [samconfig.toml]:
-	SAM configuration environment [default]:
+        Setting default arguments for 'sam deploy'
+        =========================================
+        Stack Name [sam-app]: twitter-demo
+        AWS Region [us-west-2]:
+        Parameter GlueDatabaseName [twitter-db]:
+        Parameter SearchText [selfie]:
+        Parameter SSMParameterPrefix [twitter-event-source]:
+        Parameter PollingFrequencyInMinutes [10]:
+        Parameter BatchSize [15]:
+        #Shows you resources changes to be deployed and require a 'Y' to initiate deploy
+        Confirm changes before deploy [y/N]: y
+        #SAM needs permission to be able to create roles to connect to the resources in your template
+        Allow SAM CLI IAM role creation [Y/n]: y
+        #Preserves the state of previously provisioned resources when an operation fails
+        Disable rollback [y/N]: n
+        GetStat may not have authorization defined, Is this okay? [y/N]: y
+        GetImage may not have authorization defined, Is this okay? [y/N]: y
+        DelImage may not have authorization defined, Is this okay? [y/N]: y
+        Save arguments to configuration file [Y/n]: y
+        SAM configuration file [samconfig.toml]:
+        SAM configuration environment [default]:
 ```
 
 Once AWS SAM deploy does it magic, all you need is to answer **Y** to proceed the deployment.

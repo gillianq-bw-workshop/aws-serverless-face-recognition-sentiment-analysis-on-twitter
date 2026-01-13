@@ -1,5 +1,10 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: MIT-0
+#
+# This Lambda function processes tweet data from X API v2.
+# The poller Lambda transforms v2 response format to v1.1-compatible structure,
+# so this parser works with both legacy and new data formats.
+#
 import os
 import re
 import json
