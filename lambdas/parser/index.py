@@ -19,7 +19,6 @@ patch_all()
 DDB_IMAGE_TABLE = os.getenv('DDB_IMAGE_TABLE')
 STATE_MACHINE_ARN = os.getenv('STATE_MACHINE_ARN')
 
-rek = boto3.client('rekognition')
 dynamodb = boto3.resource("dynamodb")
 dyn_table = dynamodb.Table(DDB_IMAGE_TABLE)
 
